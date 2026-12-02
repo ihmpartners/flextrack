@@ -1,0 +1,27 @@
+name = "flex-log"
+main = "src/worker.js"
+compatibility_date = "2026-06-01"
+
+# The app (HTML, JS, service worker, icons). /api/* goes to the Worker first.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "flex-log"
+database_id = "REPLACE_WITH_YOUR_DATABASE_ID"   # printed by: npx wrangler d1 create flex-log
+migrations_dir = "migrations"
+
+[vars]
+# Your own account: free cloud storage, and it takes over the original 178 shifts when created.
+OWNER_EMAIL = "you@example.com"
+# The Stripe Price for the subscription (Stripe dashboard > Product catalogue > your price > "price_…").
+STRIPE_PRICE_ID = "price_REPLACE_ME"
+# Shown on the subscribe button. Keep it the same as the Stripe price.
+PRICE_LABEL = "£1.99 a month"
+
+# Secrets (never put these in this file):
+#   npx wrangler secret put STRIPE_SECRET_KEY        sk_live_… or sk_test_…
+#   npx wrangler secret put STRIPE_WEBHOOK_SECRET    whsec_… from the webhook you add in Stripe

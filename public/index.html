@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Flex Delivery Log</title>
+<meta name="theme-color" content="#1d4f91">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header><div class="in">
+  <h1>Flex Log<button type="button" class="sync" id="syncBtn" title="Sync now"><i id="syncDot"></i><span id="syncTxt">Starting…</span></button></h1>
+  <button class="btn ghost icon" id="setBtn" aria-label="Account and cloud backup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></button>
+  <button class="btn" id="addBtn">+ Shift</button>
+</div>
+<div class="update" id="update" hidden role="status">
+  <div class="grow"><b>Update available</b> <span id="updVer"></span><div id="updNotes" class="small"></div></div>
+  <button class="btn" id="updBtn">Update now</button>
+</div>
+</header>
+
+
+<main class="wrap">
+  <div class="odo" id="odo" hidden>
+    <div class="grow"><div class="lbl" id="odoLbl">Odometer</div><div id="odoTxt"></div></div>
+    <span class="num" id="odoNum"></span>
+    <button class="btn" id="odoBtn" hidden>Finish shift</button>
+  </div>
+
+  <section class="chips" role="group" aria-label="Period" id="range">
+    <button class="chip" data-r="month">This month</button>
+    <button class="chip" data-r="3m">Last 3 months</button>
+    <button class="chip" data-r="year">This year</button>
+    <button class="chip" data-r="all">All time</button>
+  </section>
+
+  <section class="figs" id="figs"></section>
+
+  <section class="card" id="earnCard">
+    <h2>Earnings &amp; fuel</h2>
+    <div class="money" id="money"></div>
+    <p class="small note" id="moneyNote"></p>
+  </section>
+
+  <section class="card">
+    <div class="charthead"><h2>By month</h2>
+      <div class="chips" id="metric">
+        <button class="chip" data-m="parcels">Parcels</button>
+        <button class="chip" data-m="miles">Miles</button>
+        <button class="chip" data-m="fuel">Fuel</button>
+        <button class="chip" data-m="pay">Pay</button>
+      </div>
+    </div>
+    <div id="chart"></div>
+  </section>
+
+  <section class="card"><h2>Stations</h2><div class="stn" id="stations"></div></section>
+
+  <section><h2>Shift log</h2><div id="log"><div class="empty">Loading…</div></div></section>
+</main>
+
+<!-- Shift form -->
+<div class="scrim" id="scrim" hidden>
+  <form class="sheet" id="form" novalidate>
+    <h3 id="fTitle">New shift</h3>
+    <div class="grid2">
+      <label>Date<input type="date" id="fDate" required></label>
+      <label>Station<input id="fStation" list="stnList" autocomplete="off" required></label>
+    </div>
+    <datalist id="stnList"></datalist>
+    <div class="grid2">
+      <label>Start miles<input class="mono" id="fStart" inputmode="numeric"></label>
+      <label>End miles<input class="mono" id="fEnd" inputmode="numeric" placeholder="Blank if still out"></label>
+    </div>
+    <div class="calc" id="fCalc"></div>
+    <fieldset class="grp">
+      <legend>Parcels &amp; pay</legend>
+      <div class="grid2">
+        <label>Parcels<input class="mono" id="fParcels" inputmode="numeric"></label>
+        <label>Pay (£)<input class="mono" id="fPay" inputmode="decimal" placeholder="e.g. 64.00"></label>
+      </div>
+      <div class="calc" id="fPayCalc"></div>
+    </fieldset>
+    <fieldset class="grp fuelgrp">
+      <legend>Fuel <span>only if you filled up</span></legend>
+      <div class="grid3">
+        <label>Litres<input class="mono" id="fFuel" inputmode="decimal"></label>
+        <label>Price (p/L)<input class="mono" id="fPrice" inputmode="decimal"></label>
+        <label>Cost (£)<input class="mono" id="fCost" inputmode="decimal"></label>
+      </div>
+      <div class="calc" id="fFuelCalc">Enter any two and the third is worked out.</div>
+    </fieldset>
+    <label>Notes<textarea id="fNotes" placeholder="Missing parcels, wrong pickup, dings…"></textarea></label>
+    <div class="err" id="fErr" hidden></div>
+    <div class="actions">
+      <button type="button" class="btn danger" id="fDel" hidden>Delete</button>
+      <span class="sp"></span>
+      <button type="button" class="btn ghost" id="fCancel">Cancel</button>
+      <button type="submit" class="btn" id="fSave">Save shift</button>
+    </div>
+  </form>
+</div>
+
+<!-- Account & cloud storage -->
+<div class="scrim" id="setScrim" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="accTitle">
+    <h3 id="accTitle">Account</h3>
+
+    <!-- Signed out -->
+    <form id="authForm" class="stack" novalidate hidden>
+      <div class="plan">
+        <div class="plan-row"><b>Free</b><span>Everything works. Shifts are kept on this phone only.</span></div>
+        <div class="plan-row paid"><b>Cloud backup</b><span>Shifts are kept safe online and sync between your devices. <em class="price" id="priceLbl"></em></span></div>
+      </div>
+      <div class="seg" role="tablist">
+        <button type="button" role="tab" id="tabNew" aria-selected="true">Create account</button>
+        <button type="button" role="tab" id="tabIn" aria-selected="false">Sign in</button>
+      </div>
+      <label>Email<input id="aEmail" type="email" autocomplete="email" spellcheck="false" inputmode="email"></label>
+      <label>Password<input id="aPass" type="password" autocomplete="new-password" minlength="8"></label>
+      <p class="small" id="aHint">At least 8 characters. Shifts already on this phone are added to your account.</p>
+      <div class="err" id="aErr" hidden></div>
+      <button type="submit" class="btn wide" id="aSubmit">Create account</button>
+    </form>
+
+    <!-- Signed in -->
+    <div id="acctBox" class="stack" hidden>
+      <div class="who"><span class="small">Signed in as</span><b id="accEmail"></b></div>
+      <div class="status-card" id="cloudCard">
+        <div class="grow"><b id="cloudTitle"></b><div class="small" id="cloudSub"></div></div>
+        <button type="button" class="btn" id="subBtn" hidden></button>
+      </div>
+      <div class="err" id="bErr" hidden></div>
+    </div>
+
+    <dl class="info">
+      <dt>Last cloud sync</dt><dd id="sLast">Never</dd>
+      <dt>Not yet in the cloud</dt><dd id="sPending">0</dd>
+      <dt>App version</dt><dd id="sVer">–</dd>
+    </dl>
+
+    <div class="actions">
+      <button type="button" class="btn ghost" id="sCsv">Export CSV</button>
+      <button type="button" class="btn ghost" id="outBtn" hidden>Sign out</button>
+      <span class="sp"></span>
+      <button type="button" class="btn ghost" id="sClose">Close</button>
+    </div>
+    <div class="err" id="outErr" hidden></div>
+
+    <details id="delBox" hidden>
+      <summary>Delete account</summary>
+      <form id="delForm" class="stack" novalidate>
+        <p class="small">This deletes your account and every shift stored in the cloud, and cancels your subscription. Shifts on this phone stay until you sign out.</p>
+        <label>Password<input id="dPass" type="password" autocomplete="current-password"></label>
+        <div class="err" id="dErr" hidden></div>
+        <button type="submit" class="btn danger">Delete account for good</button>
+      </form>
+    </details>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

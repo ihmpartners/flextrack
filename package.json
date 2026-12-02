@@ -1,0 +1,16 @@
+{
+  "name": "flex-log",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:setup": "wrangler d1 migrations apply flex-log --remote",
+    "db:setup:local": "wrangler d1 migrations apply flex-log --local",
+    "release": "node scripts/release.mjs",
+    "deploy": "node scripts/release.mjs --deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.20.0"
+  }
+}
