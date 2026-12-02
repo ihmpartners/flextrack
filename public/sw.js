@@ -8,13 +8,16 @@ const NOTES = "";
 
 const CACHE = "flexlog-shell-" + VERSION;
 const FONT_CACHE = "flexlog-fonts";
+// Relative to this file, so the app works at a site root (Cloudflare) or in a
+// sub-folder such as ihmpartners.github.io/flextrack/ (GitHub Pages).
 const SHELL = [
-  "/",
-  "/app.js",
-  "/styles.css",
-  "/manifest.webmanifest",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
+  "./",
+  "./app.js",
+  "./config.js",
+  "./styles.css",
+  "./manifest.webmanifest",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -47,9 +50,17 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
 
   if (url.origin === self.location.origin) {
-    if (url.pathname.startsWith("/api/")) return; // data always goes to the network; the app queues offline
+    if (url.pathname.includes("/api/")) return; // data always goes to the network; the app queues offline
     if (req.mode === "navigate") {
-      event.respondWith(caches.match("/").then((hit) => hit || fetch(req)));
+      event.respondWith(caches.match("./").then((hit) => hit || fetch(req)));
+      return;
+    }
+    if (url.pathname.endsWith("/config.js")) {
+      // Network first, so a changed API address reaches phones without a new app version.
+      event.respondWith(fetch(req).then((res) => {
+        if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
+        return res;
+      }).catch(() => caches.match(req, { ignoreSearch: true })));
       return;
     }
     event.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req)));

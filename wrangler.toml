@@ -21,6 +21,9 @@ OWNER_EMAIL = "you@example.com"
 STRIPE_PRICE_ID = "price_REPLACE_ME"
 # Shown on the subscribe button. Keep it the same as the Stripe price.
 PRICE_LABEL = "£1.99 a month"
+# Other sites that host the app and call this API, comma-separated, e.g. your GitHub Pages site.
+# Just the origin: no path, no trailing slash.
+ALLOWED_ORIGINS = "https://ihmpartners.github.io"
 
 # Secrets (never put these in this file):
 #   npx wrangler secret put STRIPE_SECRET_KEY        sk_live_… or sk_test_…

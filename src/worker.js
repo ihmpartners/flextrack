@@ -17,7 +17,10 @@
 //   POST /api/sync   {since, changes}     -> {cursor, changes}   (subscribers only)
 //
 // Secrets:  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
-// Vars:     STRIPE_PRICE_ID, PRICE_LABEL, OWNER_EMAIL   (see wrangler.toml)
+// Vars:     STRIPE_PRICE_ID, PRICE_LABEL, OWNER_EMAIL, ALLOWED_ORIGINS   (see wrangler.toml)
+//
+// The app can also be hosted elsewhere (GitHub Pages) and call this API across
+// sites. Those sites must be listed in ALLOWED_ORIGINS.
 
 const MAX_CHANGES = 500;
 const OVERLAP_MS = 5 * 60 * 1000;
@@ -34,15 +37,22 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    const cors = corsHeaders(request, env);
+    if (request.method === "OPTIONS") return new Response(null, { status: cors ? 204 : 403, headers: cors || {} });
+    let res;
     try {
       const route = ROUTES[`${request.method} ${url.pathname}`];
       if (!route) throw new HttpError(404, "not_found");
-      return await route(request, env, url);
+      res = await route(request, env, url);
     } catch (err) {
-      if (err instanceof HttpError) return json({ error: err.code, message: err.message }, err.status);
-      console.error(err);
-      return json({ error: "server_error", message: "Something went wrong on the server. Try again shortly." }, 500);
+      if (err instanceof HttpError) res = json({ error: err.code, message: err.message }, err.status);
+      else {
+        console.error(err);
+        res = json({ error: "server_error", message: "Something went wrong on the server. Try again shortly." }, 500);
+      }
     }
+    if (cors) for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+    return res;
   },
 };
 
@@ -106,14 +116,15 @@ const ROUTES = {
     const u = await requireUser(req, env);
     if (!env.STRIPE_SECRET_KEY || !env.STRIPE_PRICE_ID) throw new HttpError(503, "billing_off", "Subscriptions aren't set up yet.");
     if (hasCloud(u)) throw new HttpError(409, "already_subscribed", "Cloud storage is already on for this account.");
+    const back = returnUrl((await body(req)).returnUrl, url, env);
     const params = {
       mode: "subscription",
       "line_items[0][price]": env.STRIPE_PRICE_ID,
       "line_items[0][quantity]": "1",
       client_reference_id: u.id,
       "subscription_data[metadata][user_id]": u.id,
-      success_url: `${url.origin}/?checkout=success`,
-      cancel_url: `${url.origin}/?checkout=cancel`,
+      success_url: `${back}?checkout=success`,
+      cancel_url: `${back}?checkout=cancel`,
       allow_promotion_codes: "true",
     };
     if (u.stripe_customer) params.customer = u.stripe_customer; else params.customer_email = u.email;
@@ -124,7 +135,8 @@ const ROUTES = {
   "POST /api/billing/portal": async (req, env, url) => {
     const u = await requireUser(req, env);
     if (!u.stripe_customer) throw new HttpError(409, "no_customer", "There's no subscription to manage yet.");
-    const s = await stripe(env, "POST", "/v1/billing_portal/sessions", { customer: u.stripe_customer, return_url: `${url.origin}/` });
+    const back = returnUrl((await body(req)).returnUrl, url, env);
+    const s = await stripe(env, "POST", "/v1/billing_portal/sessions", { customer: u.stripe_customer, return_url: back });
     return json({ url: s.url });
   },
 
@@ -213,6 +225,38 @@ const ROUTES = {
     return json({ cursor, changes: results.map(toApi), rejected });
   },
 };
+
+// ---------- other sites (GitHub Pages) ----------
+function allowedOrigins(env, url) {
+  const list = String(env.ALLOWED_ORIGINS || "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
+  if (url) list.push(url.origin);
+  return list;
+}
+
+// Lets a listed site call the API from the browser. Sign-in uses a bearer token, not cookies.
+function corsHeaders(request, env) {
+  const origin = request.headers.get("origin");
+  if (!origin || !allowedOrigins(env).includes(origin)) return null;
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "authorization, content-type",
+    "access-control-max-age": "86400",
+    vary: "Origin",
+  };
+}
+
+// Where Stripe sends the driver back to: the page they came from, if that site is
+// this Worker or a listed one; otherwise this Worker's own app.
+function returnUrl(asked, url, env) {
+  try {
+    const u = new URL(asked);
+    if (allowedOrigins(env, url).includes(u.origin) && (u.protocol === "https:" || u.hostname === "localhost")) {
+      return u.origin + u.pathname.replace(/[^/]*$/, "");
+    }
+  } catch {}
+  return `${url.origin}/`;
+}
 
 // ---------- accounts ----------
 function hasCloud(u) {

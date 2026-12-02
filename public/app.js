@@ -80,10 +80,15 @@ function setAccount(a) {
 }
 try { localStorage.removeItem("flexlog.token"); } catch {} // access code from the single-user version
 
+// Cloud API address: same site by default, or the Worker's address when the app
+// is hosted elsewhere (GitHub Pages). Set in config.js.
+const API = String(window.FLEXLOG_API || "").replace(/\/+$/, "");
+const APP_URL = location.origin + location.pathname.replace(/[^/]*$/, ""); // this page's folder
+
 async function api(path, opts = {}) {
   const headers = { "content-type": "application/json" };
   if (session()) headers.authorization = "Bearer " + session();
-  const res = await fetch(path, { method: opts.body ? "POST" : (opts.method || "GET"), headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const res = await fetch(API + path, { method: opts.body ? "POST" : (opts.method || "GET"), headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const e = new Error(data.message || "Something went wrong. Try again.");
@@ -175,7 +180,7 @@ function showSync() {
   const b = $("syncBtn"), t = $("syncTxt");
   const time = (ms) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   let s = "ok", txt;
-  if (!account) { s = "local"; txt = "On this phone only · Back up"; }
+  if (!account) { s = "local"; txt = config.available === false ? "On this phone only" : "On this phone only · Back up"; }
   else if (!session()) { s = "error"; txt = "Signed out · tap to sign in"; }
   else if (!account.cloud) { s = "local"; txt = "Cloud backup off · tap to turn on"; }
   else if (syncState.busy) { s = "busy"; txt = "Syncing…"; }
@@ -213,7 +218,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (hadController) location.reload(); // new version took over after "Update now"
   });
-  navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((reg) => {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
     const offer = (w) => {
       if (!w || !navigator.serviceWorker.controller) return;
       waitingWorker = w;
@@ -513,7 +518,9 @@ const longDate = (ms) => new Date(ms).toLocaleDateString("en-GB", { day: "numeri
 
 function renderAccount() {
   const signedIn = !!(account && session());
-  $("authForm").hidden = signedIn;
+  const noCloud = config.available === false && !signedIn;
+  $("noCloud").hidden = !noCloud;
+  $("authForm").hidden = signedIn || noCloud;
   $("acctBox").hidden = !signedIn;
   $("outBtn").hidden = !signedIn;
   $("delBox").hidden = !signedIn;
@@ -587,7 +594,7 @@ $("authForm").addEventListener("submit", async (e) => {
 $("subBtn").addEventListener("click", async () => {
   const b = $("subBtn"); b.disabled = true; showErr("bErr");
   try {
-    const { url } = await api(b.dataset.act === "portal" ? "/api/billing/portal" : "/api/billing/checkout", { body: {} });
+    const { url } = await api(b.dataset.act === "portal" ? "/api/billing/portal" : "/api/billing/checkout", { body: { returnUrl: APP_URL } });
     location.href = url;
   } catch (err) { showErr("bErr", navigator.onLine ? err.message : "You're offline. Connect to the internet to continue."); b.disabled = false; }
 });
@@ -642,10 +649,19 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeFor
   syncState.last = (await getMeta("lastSync")) || 0;
   await load();
   try { config = JSON.parse(localStorage.getItem("flexlog.config")) || config; } catch {}
-  try { config = await (await fetch("/api/config")).json(); localStorage.setItem("flexlog.config", JSON.stringify(config)); } catch {}
+  try {
+    const res = await fetch(API + "/api/config");
+    let c = null;
+    try { c = res.ok ? await res.json() : null; } catch {}
+    // A reply that isn't the API's means this site has no cloud API
+    // (e.g. GitHub Pages with no Worker address set).
+    config = c && typeof c.billing === "boolean" ? { ...c, available: true } : { billing: false, priceLabel: "", available: false };
+    try { localStorage.setItem("flexlog.config", JSON.stringify(config)); } catch {}
+  } catch { /* offline: keep what we knew */ }
+  showSync();
   const params = new URLSearchParams(location.search);
   const back = params.get("checkout");
-  if (back) history.replaceState(null, "", "/");
+  if (back) history.replaceState(null, "", location.pathname);
   await refreshAccount();
   if (back === "success") {
     toast("Thanks! Turning on cloud backup…");

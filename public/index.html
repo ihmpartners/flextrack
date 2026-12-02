@@ -7,12 +7,12 @@
 <meta name="theme-color" content="#1d4f91">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icons/icon-192.png">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header><div class="in">
@@ -113,6 +113,8 @@
   <div class="sheet" role="dialog" aria-labelledby="accTitle">
     <h3 id="accTitle">Account</h3>
 
+    <p class="small" id="noCloud" hidden>Cloud backup isn't set up on this site, so shifts are kept on this phone only. Use Export CSV to keep a copy.</p>
+
     <!-- Signed out -->
     <form id="authForm" class="stack" novalidate hidden>
       <div class="plan">
@@ -167,6 +169,7 @@
 </div>
 
 <div class="toast" id="toast" hidden></div>
-<script src="/app.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
