@@ -11,6 +11,6 @@
     "deploy": "node scripts/release.mjs --deploy"
   },
   "devDependencies": {
-    "wrangler": "^4.20.0"
+    "wrangler": "^4.170.0"
   }
 }
