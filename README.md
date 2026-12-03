@@ -91,12 +91,33 @@ Shifts already on a phone when someone creates an account or signs in are added 
 - **Privacy notice and terms.** You'll be storing drivers' emails and work records and taking payments, so you need a privacy notice and simple terms. In the UK, the ICO has a guide for small businesses.
 - **Test mode first.** Use Stripe test mode (`sk_test_…` key, card `4242 4242 4242 4242`) before switching to live keys.
 
+## Hosting the app on GitHub Pages (optional)
+
+The Cloudflare Worker already serves the app. You can also publish `public/` to GitHub Pages; the workflow in `.github/workflows/pages.yml` does it on every push to `main`. Your site is then https://ihmpartners.github.io/flextrack/.
+
+One-time setup in GitHub:
+
+1. Go to **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**.
+2. Go to **Settings → Secrets and variables → Actions → Variables** and add `FLEXLOG_API_URL`, set to your Worker's address (for example `https://flex-log.<you>.workers.dev`).
+3. In `wrangler.toml`, check `ALLOWED_ORIGINS` lists `https://ihmpartners.github.io` (it does by default), then redeploy the Worker.
+
+**What runs where:**
+
+- **GitHub Pages:** the app files.
+- **Cloudflare Worker:** accounts, subscriptions and sync.
+
+Without `FLEXLOG_API_URL`, the Pages site still works, in free mode only: shifts stay on the phone, and the account screen says cloud backup isn't available there.
+
+Keep `public/` as part of this repository. A separate git repo inside `public/` stops this repo tracking those files.
+
 ## Releasing new code
 
 ```bash
 npm run deploy -- "What changed, shown in the update bar"
 npm run deploy -- --minor "Bigger change"
 ```
+
+For a change that only touches GitHub Pages, run `npm run release -- "What changed"`, then commit and push to `main`. The version bump is what makes open apps show the update bar.
 
 Data changes go in a new file in `migrations/`. Apply them with `npm run db:setup`.
 
@@ -118,6 +139,8 @@ To send Stripe test events to your machine, use `stripe listen --forward-to loca
 | API: accounts, Stripe, sync | `src/worker.js` |
 | Database tables and data | `migrations/` |
 | Offline caching and update detection | `public/sw.js` |
+| Cloud API address (blank = same site) | `public/config.js` |
+| GitHub Pages publishing | `.github/workflows/pages.yml` |
 
 **Security:**
 

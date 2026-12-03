@@ -1,0 +1,52 @@
+# Publishes the app in public/ to GitHub Pages on every push to main.
+#
+# One-time setup in GitHub:
+#   1. Settings > Pages > Build and deployment > Source: "GitHub Actions".
+#   2. Settings > Secrets and variables > Actions > Variables > New repository variable:
+#        FLEXLOG_API_URL = https://flex-log.<you>.workers.dev
+#      (your Cloudflare Worker's address). Leave it unset and the Pages site runs in
+#      free, on-phone-only mode.
+name: Deploy app to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["public/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Point the app at the cloud API
+        env:
+          API_URL: ${{ vars.FLEXLOG_API_URL }}
+        run: |
+          node -e '
+            const url = (process.env.API_URL || "").trim().replace(/\/+$/, "");
+            if (url && !/^https:\/\/[^\s"]+$/.test(url)) { console.error("FLEXLOG_API_URL must start with https://"); process.exit(1); }
+            const body = "// Written by the GitHub Pages workflow from the FLEXLOG_API_URL variable.\nwindow.FLEXLOG_API = " + JSON.stringify(url) + ";\n";
+            require("fs").writeFileSync("public/config.js", body);
+            console.log(url ? "Cloud API: " + url : "No FLEXLOG_API_URL set: free, on-phone-only mode");
+          '
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deployment
+        uses: actions/deploy-pages@v4
