@@ -1,5 +1,5 @@
 // Flex Log — Cloudflare Worker
-// Serves the app from ./public and runs the account, billing and sync API on D1.
+// The account, billing and sync API on D1. The app itself is in the flexlogapp repo.
 //
 // Anyone can use the app without an account (data stays on their phone).
 // Cloud storage needs an account plus an active subscription (Stripe), except
@@ -17,7 +17,7 @@
 //   POST /api/sync   {since, changes}     -> {cursor, changes}   (subscribers only)
 //
 // Secrets:  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
-// Vars:     STRIPE_PRICE_ID, PRICE_LABEL, OWNER_EMAIL   (see wrangler.toml)
+// Vars:     STRIPE_PRICE_ID, PRICE_LABEL, OWNER_EMAIL, APP_ORIGIN   (see wrangler.toml)
 
 const MAX_CHANGES = 500;
 const OVERLAP_MS = 5 * 60 * 1000;
@@ -33,16 +33,20 @@ class HttpError extends Error {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }), request, env);
+    let res;
     try {
       const route = ROUTES[`${request.method} ${url.pathname}`];
       if (!route) throw new HttpError(404, "not_found");
-      return await route(request, env, url);
+      res = await route(request, env, url);
     } catch (err) {
-      if (err instanceof HttpError) return json({ error: err.code, message: err.message }, err.status);
-      console.error(err);
-      return json({ error: "server_error", message: "Something went wrong on the server. Try again shortly." }, 500);
+      if (err instanceof HttpError) res = json({ error: err.code, message: err.message }, err.status);
+      else {
+        console.error(err);
+        res = json({ error: "server_error", message: "Something went wrong on the server. Try again shortly." }, 500);
+      }
     }
+    return withCors(res, request, env);
   },
 };
 
@@ -112,8 +116,8 @@ const ROUTES = {
       "line_items[0][quantity]": "1",
       client_reference_id: u.id,
       "subscription_data[metadata][user_id]": u.id,
-      success_url: `${url.origin}/?checkout=success`,
-      cancel_url: `${url.origin}/?checkout=cancel`,
+      success_url: `${appOrigin(env, url)}/?checkout=success`,
+      cancel_url: `${appOrigin(env, url)}/?checkout=cancel`,
       allow_promotion_codes: "true",
     };
     if (u.stripe_customer) params.customer = u.stripe_customer; else params.customer_email = u.email;
@@ -124,7 +128,7 @@ const ROUTES = {
   "POST /api/billing/portal": async (req, env, url) => {
     const u = await requireUser(req, env);
     if (!u.stripe_customer) throw new HttpError(409, "no_customer", "There's no subscription to manage yet.");
-    const s = await stripe(env, "POST", "/v1/billing_portal/sessions", { customer: u.stripe_customer, return_url: `${url.origin}/` });
+    const s = await stripe(env, "POST", "/v1/billing_portal/sessions", { customer: u.stripe_customer, return_url: `${appOrigin(env, url)}/` });
     return json({ url: s.url });
   },
 
@@ -335,4 +339,21 @@ function safeEqual(a, b) {
 }
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+}
+
+// The app runs on its own origin (flexlogapp), so the browser needs CORS headers.
+// Auth is a Bearer token, not a cookie, so no credentials mode is needed.
+function appOrigin(env, url) { return String(env.APP_ORIGIN || url.origin).replace(/\/+$/, ""); }
+
+function withCors(res, req, env) {
+  const origin = req.headers.get("origin");
+  const allowed = String(env.APP_ORIGIN || "").replace(/\/+$/, "");
+  if (!origin || !allowed || origin !== allowed) return res;
+  const out = new Response(res.body, res);
+  out.headers.set("access-control-allow-origin", origin);
+  out.headers.set("access-control-allow-methods", "GET, POST, OPTIONS");
+  out.headers.set("access-control-allow-headers", "content-type, authorization");
+  out.headers.set("access-control-max-age", "86400");
+  out.headers.append("vary", "origin");
+  return out;
 }
