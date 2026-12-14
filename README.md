@@ -1,6 +1,8 @@
-# Flex Log
+# Flex Log API
 
-Delivery tracker for parcels, pay, mileage and fuel, for any number of drivers.
+The server side of Flex Log, the delivery tracker for parcels, pay, mileage and fuel: accounts, Stripe billing, cloud sync and the D1 database.
+
+The phone app is in its own repo, **[flexlogapp](https://github.com/ihmpartners/flexlogapp)**. Deploy this API first, then the app.
 
 **What a shift records:**
 
@@ -18,7 +20,7 @@ Delivery tracker for parcels, pay, mileage and fuel, for any number of drivers.
 - **Free, no account.** The app works fully offline. Shifts are kept on the phone only.
 - **Cloud backup (subscription).** A driver creates an account and subscribes through Stripe. Their shifts then back up to Cloudflare D1 and sync between their devices whenever there's signal. Each account sees only its own shifts.
 - **Owner account.** The email set as `OWNER_EMAIL` gets cloud backup free, and takes over the original 178 shifts when that account is created.
-- **Update notices.** Each deploy bumps the app version. Open apps show an "Update available" bar with your release note.
+- **Update notices.** Handled by the app repo: each app deploy bumps its version and open apps show an "Update available" bar.
 
 ## One-time setup (on a computer)
 
@@ -40,6 +42,7 @@ npx wrangler d1 create flex-log          # paste the database_id into wrangler.t
 
 Edit `[vars]` in `wrangler.toml`:
 
+- `APP_ORIGIN`: the address the app is served from (see flexlogapp), with no trailing slash.
 - `OWNER_EMAIL`: your email.
 - `STRIPE_PRICE_ID`: the price from step 1.
 - `PRICE_LABEL`: the text shown to drivers, for example "£1.99 a month".
@@ -49,7 +52,7 @@ Then run:
 ```bash
 npm run db:setup                          # tables, your 178 shifts, accounts
 npx wrangler secret put STRIPE_SECRET_KEY
-npm run deploy -- "Accounts and cloud backup"
+npm run deploy
 ```
 
 ### 3. Stripe webhook
@@ -67,7 +70,7 @@ npx wrangler secret put STRIPE_WEBHOOK_SECRET
 
 ### 4. Your own account
 
-Open the app, tap the person icon and create an account with your `OWNER_EMAIL`. Your 178 shifts appear, and cloud backup is on with no payment.
+Deploy the app from flexlogapp, open it, tap the person icon and create an account with your `OWNER_EMAIL`. Your 178 shifts appear, and cloud backup is on with no payment.
 
 **Already using the earlier single-user version?** `npm run db:setup` moves your existing shifts across. The old access code is no longer used, so you can delete it with `npx wrangler secret delete APP_TOKEN`.
 
@@ -94,18 +97,17 @@ Shifts already on a phone when someone creates an account or signs in are added 
 ## Releasing new code
 
 ```bash
-npm run deploy -- "What changed, shown in the update bar"
-npm run deploy -- --minor "Bigger change"
+npm run deploy
 ```
 
-Data changes go in a new file in `migrations/`. Apply them with `npm run db:setup`.
+Data changes go in a new file in `migrations/`. Apply them with `npm run db:setup`. App changes are released from flexlogapp.
 
 ## Running it locally
 
 ```bash
 cp .dev.vars.example .dev.vars          # fill in Stripe test keys
 npm run db:setup:local
-npm run dev                              # http://localhost:8787
+npm run dev                              # API on http://localhost:8787
 ```
 
 To send Stripe test events to your machine, use `stripe listen --forward-to localhost:8787/api/billing/webhook`.
@@ -114,10 +116,9 @@ To send Stripe test events to your machine, use `stripe listen --forward-to loca
 
 | Piece | Where |
 |---|---|
-| App, local storage, sync, account screen | `public/app.js`, `public/index.html` |
-| API: accounts, Stripe, sync | `src/worker.js` |
+| API: accounts, Stripe, sync, CORS for the app | `src/worker.js` |
 | Database tables and data | `migrations/` |
-| Offline caching and update detection | `public/sw.js` |
+| The phone app | [flexlogapp](https://github.com/ihmpartners/flexlogapp) |
 
 **Security:**
 
